@@ -76,6 +76,7 @@ QUESTIONS: dict[str, list[dict]] = {"felt-desk-mat": [
     {"name": "Hana", "text": "Does an optical mouse work on it?", "answer": "Yes. The felt is dense enough for optical and laser mice."},
     {"name": "Yusuf", "text": "Can I cut it to fit my desk?", "answer": "You can, with a sharp knife, but the stitched edge will be gone on that side."}]}
 DESK_SET = ("felt-desk-mat", "oak-monitor-stand", "cable-tidy-kit")
+GIFT_CARDS = {"GIFT25": 25.0, "GIFT50": 50.0}  # staging gift cards and their balance (KAN-5)
 COUPONS = {"WELCOME10": "10% off your order", "SAVE15": "$15 off orders of $100 or more"}
 
 
@@ -92,6 +93,7 @@ class Account:
     address: dict = field(default_factory=dict)
     cart: dict[str, int] = field(default_factory=dict)
     coupon: str = ""
+    gift: str = ""  # gift card code used at checkout
     pending: dict = field(default_factory=dict)  # checkout step 1, read by step 2
     orders: list[dict] = field(default_factory=list)
     saved: list[str] = field(default_factory=list)  # cart lines kept for later
@@ -347,7 +349,17 @@ def totals(acc: Account, method: str = "standard") -> dict:
     sub, off = subtotal(acc), discount(acc)
     ship = shipping_cost(acc, method) if acc.cart else 0.0
     tax = round((sub - off) * TAX_RATE, 2)
-    return {"subtotal": sub, "discount": off, "shipping": ship, "tax": tax, "total": round(sub - off + ship + tax, 2)}
+    due = round(sub - off + ship + tax, 2)
+    gift = min(GIFT_CARDS.get(acc.gift, 0.0), due)  # a gift card never pays more than is due
+    return {"subtotal": sub, "discount": off, "shipping": ship, "tax": tax, "gift": gift, "total": round(due - gift, 2)}
+
+
+def apply_gift(acc: Account, code: str) -> str | None:
+    code = code.strip().upper()
+    if code not in GIFT_CARDS:
+        return "That gift card is not valid"
+    acc.gift = code
+    return None
 
 
 def cart_json(acc: Account) -> dict:
@@ -384,7 +396,7 @@ def place_order(acc: Account, address: dict, method: str) -> dict:
     acc.orders.insert(0, order)
     acc.address = order["address"]
     acc.cart.clear()
-    acc.coupon, acc.pending = "", {}
+    acc.coupon, acc.gift, acc.pending = "", "", {}
     return order
 
 
