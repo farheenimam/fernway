@@ -435,6 +435,8 @@ def summary(t: dict) -> str:
         rows.append(("Discount", -t["discount"], "discount"))
     if "shipping" in t:
         rows += [("Shipping", t["shipping"], "shipping"), ("Tax", t["tax"], "tax")]
+    if t.get("gift"):
+        rows.append(("Gift card", -t["gift"], "gift"))
     body = "".join(f'<tr><td>{n}</td><td id="{i}">{money(v)}</td></tr>' for n, v, i in rows)
     total = t["total"] if "shipping" in t else round(t["subtotal"] - t.get("discount", 0), 2)
     return f'<table class="sum" aria-label="Summary">{body}<tr><th>Total</th><th id="total">{money(total)}</th></tr></table>'
@@ -528,17 +530,35 @@ def checkout_submit(request: Request, full_name: str = Form(""), line1: str = Fo
     return go(f"/checkout?error={problem}" if problem else "/checkout/review")
 
 
+@app.post("/checkout/gift")
+def checkout_gift(request: Request, code: str = Form("")):
+    acc = account(request)
+    if not acc:
+        return need_login("/checkout")
+    problem = store.apply_gift(acc, code)
+    return go(f"/checkout/review?error={problem}" if problem else "/checkout/review?note=gift")
+
+
 @app.get("/checkout/review", response_class=HTMLResponse)
-def checkout_review(request: Request):
+def checkout_review(request: Request, error: str = "", note: str = ""):
     acc = account(request)
     if not acc:
         return need_login("/checkout")
     if not acc.cart or not acc.pending or store.address_problem(acc.pending["address"]):
         return go("/checkout")
     a, method = acc.pending["address"], acc.pending["shipping"]
-    return page("Review your order", steps(2) + f"""<div class="two"><div class="card"><h2>Items</h2><table>{mini(acc)}</table>
+    t = store.totals(acc, method)
+    gift = (f'<p class="notice" id="pay-today" data-pay="{t["total"]}">You pay today: <b id="pay-now"></b></p>'
+            '<p class="error" id="gift-error" role="alert" hidden>Something went wrong with your gift card. Please try again.</p>'
+            "<script>const p=document.getElementById('pay-today');const due=Number(p.dataset.payNow);"
+            "document.getElementById('pay-now').textContent='$'+due.toFixed(2);"
+            "if(isNaN(due)){console.error('Gift card: amount due is NaN');document.getElementById('gift-error').hidden=false}</script>"
+            if t["gift"] else "")
+    return page("Review your order", steps(2) + message(error) + message("Gift card applied" if note == "gift" else "", ok=True) + gift + f"""<div class="two"><div class="card"><h2>Items</h2><table>{mini(acc)}</table>
 <p>Ship to {e(a["full_name"])}, {e(a["line1"])}, {e(a["city"])} {e(a["postal_code"])}, {e(a["country"])}<br>{SHIPPING[method][0]}
-<a href="/checkout">Change</a></p></div><div class="card">{summary(store.totals(acc, method))}
+<a href="/checkout">Change</a></p>
+<form method="post" action="/checkout/gift" class="row"><label>Gift card <input name="code" placeholder="GIFT25"></label>
+<button class="btn ghost">Apply gift card</button></form></div><div class="card">{summary(t)}
 <form method="post" action="/checkout/place"><button class="btn wide">Place order</button></form></div></div>""", acc)
 
 
