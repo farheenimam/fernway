@@ -550,7 +550,7 @@ def checkout_review(request: Request, error: str = "", note: str = ""):
     t = store.totals(acc, method)
     gift = (f'<p class="notice" id="pay-today" data-pay="{t["total"]}">You pay today: <b id="pay-now"></b></p>'
             '<p class="error" id="gift-error" role="alert" hidden>Something went wrong with your gift card. Please try again.</p>'
-            "<script>const p=document.getElementById('pay-today');const due=Number(p.dataset.payNow);"
+            "<script>const p=document.getElementById('pay-today');const due=Number(p.dataset.pay);"
             "document.getElementById('pay-now').textContent='$'+due.toFixed(2);"
             "if(isNaN(due)){console.error('Gift card: amount due is NaN');document.getElementById('gift-error').hidden=false}</script>"
             if t["gift"] else "")
